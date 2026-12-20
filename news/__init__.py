@@ -1,0 +1,1 @@
+"""Newsroom Django application package."""
