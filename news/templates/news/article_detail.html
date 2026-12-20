@@ -1,0 +1,5 @@
+{% extends 'news/base.html' %}
+{% block title %}{{ article.title }} | Red Devils Newsroom{% endblock %}
+{% block content %}
+<article class="story-page"><a class="back-link" href="{% url 'home' %}">← Back to latest</a><div class="story-kicker"><span class="category-pill">Manchester United</span>{% if not article.approved %}<span class="status-pill">Awaiting review</span>{% endif %}</div><h1>{{ article.title }}</h1><div class="story-byline"><span>By {{ article.source_name }}</span><span>{{ article.created_at|date:'j F Y' }}</span></div><div class="story-rule"></div><div class="story-content">{{ article.content|linebreaks }}</div>{% if user.is_authenticated and user.role == 'editor' or user.is_authenticated and article.submitted_by_id == user.pk %}<div class="story-actions"><a class="button button-dark" href="{% url 'article_edit' article.pk %}">Edit story</a><form method="post" action="{% url 'article_delete' article.pk %}" onsubmit="return confirm('Delete this article?');">{% csrf_token %}<button class="button button-outline" type="submit">Delete</button></form></div>{% endif %}</article>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Manchester United news, analysis and newsletters.">
+    <title>{% block title %}Red Devils Newsroom{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'news/style.css' %}">
+</head>
+<body>
+    <header class="site-header">
+        <div class="header-inner">
+            <a class="brand" href="{% url 'home' %}"><span class="brand-mark">RD</span><span>Red Devils <b>Newsroom</b></span></a>
+            <nav aria-label="Main navigation">
+                <a href="{% url 'home' %}">Latest</a>
+                <a href="{% url 'publisher_list' %}">Publications</a>
+                <a href="{% url 'newsletter_list' %}">Newsletters</a>
+                {% if user.is_authenticated %}
+                    {% if user.role == 'reader' %}<a href="{% url 'subscriptions' %}">My sources</a>{% endif %}
+                    {% if user.role == 'journalist' %}<a href="{% url 'journalist_dashboard' %}">My newsroom</a>{% endif %}
+                    {% if user.role == 'editor' %}<a href="{% url 'review_queue' %}">Review queue</a>{% endif %}
+                    <span class="nav-user">{{ user.username }}</span>
+                    <form class="nav-form" method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="nav-link" type="submit">Log out</button></form>
+                {% else %}
+                    <a href="{% url 'login' %}">Log in</a>
+                    <a class="nav-join" href="{% url 'register' %}">Join</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+    <main class="page-shell">
+        {% if messages %}<div class="messages" aria-live="polite">{% for message in messages %}<p class="message {{ message.tags }}">{{ message }}</p>{% endfor %}</div>{% endif %}
+        {% block content %}{% endblock %}
+    </main>
+    <footer class="site-footer"><div><span class="footer-dot"></span> Independent coverage for the red side of Manchester</div><span>Red Devils Newsroom</span></footer>
+</body>
+</html>
