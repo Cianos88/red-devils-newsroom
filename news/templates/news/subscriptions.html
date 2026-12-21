@@ -1,1 +1,33 @@
-{% extends 'news/base.html' %}{% block title %}My sources | Red Devils Newsroom{% endblock %}{% block content %}<section class="subpage-hero"><p class="eyebrow">Your reading list</p><h1>Follow your sources</h1><p>Choose the publications and independent journalists whose stories you want to see.</p></section><section class="form-card wide-form"><form method="post">{% csrf_token %}<div class="subscription-columns"><div class="subscription-group"><h2>Publications</h2>{{ form.publishers }}{% for error in form.publishers.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div><div class="subscription-group"><h2>Journalists</h2>{{ form.journalists }}{% for error in form.journalists.errors %}<p class="field-error">{{ error }}</p>{% endfor %}</div></div><button class="button button-red" type="submit">Save my sources <span>→</span></button></form></section>{% endblock %}
+{% extends "news/base.html" %}
+{% block title %}My sources | Red Devils Newsroom{% endblock %}
+{% block content %}
+    <section class="subpage-hero">
+        <p class="eyebrow">Your reading list</p>
+        <h1>Follow your sources</h1>
+        <p>Choose the publications and independent journalists whose stories you want to see.</p>
+    </section>
+    <section class="form-card wide-form">
+        <form method="post">
+            {% csrf_token %}
+            <div class="subscription-columns">
+                <div class="subscription-group">
+                    <h2>Publications</h2>
+                    {{ form.publishers }}
+                    {% for error in form.publishers.errors %}
+                        <p class="field-error">{{ error }}</p>
+                    {% endfor %}
+                </div>
+                <div class="subscription-group">
+                    <h2>Journalists</h2>
+                    {{ form.journalists }}
+                    {% for error in form.journalists.errors %}
+                        <p class="field-error">{{ error }}</p>
+                    {% endfor %}
+                </div>
+            </div>
+            <button class="button button-red" type="submit">
+                Save my sources <span>→</span>
+            </button>
+        </form>
+    </section>
+{% endblock %}

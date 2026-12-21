@@ -1,1 +1,38 @@
-{% extends 'news/base.html' %}{% block title %}{{ publisher.name }} | Red Devils Newsroom{% endblock %}{% block content %}<section class="subpage-hero"><a class="back-link" href="{% url 'publisher_list' %}">← All publications</a><p class="eyebrow">Publication</p><h1>{{ publisher.name }}</h1><p>{{ publisher.description }}</p></section><div class="section-heading"><div><p class="eyebrow">From this desk</p><h2>Published stories</h2></div><span class="heading-rule"></span></div><div class="article-grid">{% for article in articles %}<article class="article-card"><a class="article-card-link" href="{% url 'article_detail' article.pk %}"><div class="card-topline"><span class="category-pill">United</span><time>{{ article.created_at|date:'d M Y' }}</time></div><h3>{{ article.title }}</h3><p>{{ article.content|truncatewords:24 }}</p><div class="card-meta"><span>{{ publisher.name }}</span><span>↗</span></div></a></article>{% empty %}<p class="muted-copy">No approved stories from this publication yet.</p>{% endfor %}</div>{% endblock %}
+{% extends "news/base.html" %}
+{% block title %}{{ publisher.name }} | Red Devils Newsroom{% endblock %}
+{% block content %}
+    <section class="subpage-hero">
+        <a class="back-link" href="{% url 'publisher_list' %}">← All publications</a>
+        <p class="eyebrow">Publication</p>
+        <h1>{{ publisher.name }}</h1>
+        <p>{{ publisher.description }}</p>
+    </section>
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">From this desk</p>
+            <h2>Published stories</h2>
+        </div>
+        <span class="heading-rule"></span>
+    </div>
+    <div class="article-grid">
+        {% for article in articles %}
+            <article class="article-card">
+                <a class="article-card-link"
+                   href="{% url 'article_detail' article.pk %}">
+                    <div class="card-topline">
+                        <span class="category-pill">United</span>
+                        <time>{{ article.created_at|date:'d M Y' }}</time>
+                    </div>
+                    <h3>{{ article.title }}</h3>
+                    <p>{{ article.content|truncatewords:24 }}</p>
+                    <div class="card-meta">
+                        <span>{{ publisher.name }}</span>
+                        <span>↗</span>
+                    </div>
+                </a>
+            </article>
+        {% empty %}
+            <p class="muted-copy">No approved stories from this publication yet.</p>
+        {% endfor %}
+    </div>
+{% endblock %}

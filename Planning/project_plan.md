@@ -4,7 +4,7 @@
 
 Build a Django news site for Manchester United readers. Independent journalists can submit articles, editors review and approve submissions, and readers can follow journalists or publications. Approved articles are emailed to the matching subscribers and recorded through the application's REST API.
 
-## Requirements
+## Functional requirements
 
 | Area | Planned behaviour |
 | --- | --- |
@@ -15,6 +15,13 @@ Build a Django news site for Manchester United readers. Independent journalists 
 | Subscriptions | Readers can subscribe to publishers and journalists. They receive email when matching articles are approved. |
 | API | Token authentication protects article, subscription, publisher, newsletter, and approval-log endpoints. |
 | Database | SQLite supports local development and tests. The settings and setup guide also support MariaDB. |
+
+## Non-functional requirements
+
+- **Privacy**. Readers should never see an unpublished revision or another subscriber’s email address.
+- **Reliability**. A failed API call should leave the article approved and tell the editor what went wrong.
+- **Usability**. The navigation, article cards and review forms need to work on a phone and a desktop. Keyboard users need a visible focus indicator.
+- **Maintainability**. The pages and API share the approval and mailing code. Migrations, pinned dependencies and tests make it possible to run the project on another machine.
 
 ## Roles and groups
 
@@ -43,7 +50,7 @@ Django many-to-many fields cannot store `None`. Non-reader accounts will have em
 5. Journalists and editors curate newsletters from articles. Readers can browse published newsletters and receive them by email.
 6. Token-authenticated clients retrieve approved articles or the reader's subscribed feed.
 
-The approval integration uses the brief's view-based option. The approval view calls the local API endpoint. Tests mock the HTTP request and email delivery.
+The approval integration uses a shared function called by the site and API views. The approval view calls the local API endpoint. Tests mock the HTTP request and email delivery.
 
 ## Interface plan
 

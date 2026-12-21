@@ -1,1 +1,24 @@
-{% extends 'news/base.html' %}{% block title %}Create newsletter | Red Devils Newsroom{% endblock %}{% block content %}<div class="form-layout form-layout-single"><div class="form-intro"><p class="eyebrow">A curated read</p><h1>Create a<br>newsletter.</h1><p>Choose approved stories to bring together in one useful round-up.</p></div><section class="form-card"><form method="post">{% csrf_token %}{% include 'news/form_fields.html' with form=form %}<button class="button button-red" type="submit">Save newsletter <span>→</span></button></form></section></div>{% endblock %}
+{% extends "news/base.html" %}
+{% block title %}Create newsletter | Red Devils Newsroom{% endblock %}
+{% block content %}
+    <div class="form-layout form-layout-single">
+        <div class="form-intro">
+            <p class="eyebrow">A curated read</p>
+            <h1>
+                Create a
+                <br>
+                newsletter.
+            </h1>
+            <p>Choose approved stories to bring together in one useful round-up.</p>
+        </div>
+        <section class="form-card">
+            <form method="post">
+                {% csrf_token %}
+                {% include "news/form_fields.html" with form=form %}
+                <button class="button button-red" type="submit">
+                    Save newsletter <span>→</span>
+                </button>
+            </form>
+        </section>
+    </div>
+{% endblock %}

@@ -1,18 +1,18 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
-from rest_framework import status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Article, ApprovedArticleLog, Newsletter, Publisher, User
+from .models import ApprovedArticleLog, Article, Newsletter, Publisher, User
 from .permissions import IsEditor, IsJournalistOrEditor, IsReader
 from .serializers import (
-    ArticleSerializer,
     ApprovedArticleLogSerializer,
+    ArticleSerializer,
     NewsletterSerializer,
     PublisherSerializer,
     ReaderSubscriptionsSerializer,
@@ -24,6 +24,7 @@ from .services import approve_article, publish_newsletter
 class ArticleViewSet(viewsets.ModelViewSet):
     """List approved articles and apply role checks to article changes."""
 
+    lookup_value_regex = r"[0-9]{1,18}"
     serializer_class = ArticleSerializer
     permission_classes = [IsAuthenticated]
 
@@ -70,16 +71,15 @@ class ArticleViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("You cannot edit this article.")
         return super().update(request, *args, **kwargs)
 
-    def partial_update(self, request, *args, **kwargs):
-        """Check article ownership before updating selected story fields."""
-        article = self.get_object()
-        if not self._can_manage(article, request.user):
-            raise PermissionDenied("You cannot edit this article.")
-        return super().partial_update(request, *args, **kwargs)
-
     def perform_update(self, serializer):
         """Return changed articles to the editorial review queue."""
-        serializer.save(approved=False, approved_by=None, approved_at=None, rejected_at=None)
+        serializer.save(
+            approved=False,
+            approved_by=None,
+            approved_at=None,
+            rejected_at=None,
+            editor_note="",
+        )
 
     def retrieve(self, request, *args, **kwargs):
         """Return a visible article and reject access to another writer's draft."""
@@ -113,13 +113,20 @@ class ArticleViewSet(viewsets.ModelViewSet):
         if request.user.role != User.Role.READER:
             raise PermissionDenied("Only readers can request their subscribed feed.")
         publisher_ids = request.user.subscribed_publishers.values_list("pk", flat=True)
-        journalist_ids = request.user.subscribed_journalists.values_list("pk", flat=True)
-        articles = Article.objects.filter(approved=True).filter(
-            Q(publisher_id__in=publisher_ids) | Q(author_id__in=journalist_ids)
-        ).select_related("author", "publisher", "submitted_by").distinct()
+        journalist_ids = request.user.subscribed_journalists.values_list(
+            "pk", flat=True
+        )
+        articles = (
+            Article.objects.filter(approved=True)
+            .filter(Q(publisher_id__in=publisher_ids) | Q(author_id__in=journalist_ids))
+            .select_related("author", "publisher", "submitted_by")
+            .distinct()
+        )
         return Response(self.get_serializer(articles, many=True).data)
 
-    @action(detail=True, methods=["post"], url_path="approve", permission_classes=[IsEditor])
+    @action(
+        detail=True, methods=["post"], url_path="approve", permission_classes=[IsEditor]
+    )
     def approve(self, request, pk=None):
         """Approve an article and trigger subscriber email and API logging."""
         article = get_object_or_404(Article, pk=pk)
@@ -127,13 +134,16 @@ class ArticleViewSet(viewsets.ModelViewSet):
             result = approve_article(article, request.user, request)
         except DjangoValidationError as exc:
             raise ValidationError(exc.messages) from exc
-        return Response({"approved": article.approved, **result}, status=status.HTTP_200_OK)
+        return Response(
+            {"approved": article.approved, **result}, status=status.HTTP_200_OK
+        )
 
 
 class PublisherViewSet(viewsets.ReadOnlyModelViewSet):
     """Provide authenticated access to publication details."""
 
     queryset = Publisher.objects.prefetch_related("memberships__user")
+    lookup_value_regex = r"[0-9]{1,18}"
     serializer_class = PublisherSerializer
     permission_classes = [IsAuthenticated]
 
@@ -141,13 +151,16 @@ class PublisherViewSet(viewsets.ReadOnlyModelViewSet):
 class NewsletterViewSet(viewsets.ModelViewSet):
     """List published newsletters and allow staff to curate them."""
 
+    lookup_value_regex = r"[0-9]{1,18}"
     serializer_class = NewsletterSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         """Limit newsletter drafts to their author and editors."""
         user = self.request.user
-        queryset = Newsletter.objects.prefetch_related("articles", "author")
+        queryset = Newsletter.objects.select_related("author").prefetch_related(
+            Prefetch("articles", queryset=Article.objects.filter(approved=True))
+        )
         if self.action == "list":
             return queryset.filter(is_published=True)
         if user.role == User.Role.EDITOR:
@@ -159,7 +172,9 @@ class NewsletterViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         """Allow newsletter creation by journalists and editors."""
         if request.user.role not in {User.Role.JOURNALIST, User.Role.EDITOR}:
-            raise PermissionDenied("Only journalists and editors can create newsletters.")
+            raise PermissionDenied(
+                "Only journalists and editors can create newsletters."
+            )
         return super().create(request, *args, **kwargs)
 
     def perform_create(self, serializer):
@@ -176,13 +191,6 @@ class NewsletterViewSet(viewsets.ModelViewSet):
         if not self._can_manage(newsletter, request.user):
             raise PermissionDenied("You cannot edit this newsletter.")
         return super().update(request, *args, **kwargs)
-
-    def partial_update(self, request, *args, **kwargs):
-        """Check newsletter ownership before editing selected fields."""
-        newsletter = self.get_object()
-        if not self._can_manage(newsletter, request.user):
-            raise PermissionDenied("You cannot edit this newsletter.")
-        return super().partial_update(request, *args, **kwargs)
 
     def destroy(self, request, *args, **kwargs):
         """Check newsletter ownership before deleting it."""
@@ -268,11 +276,17 @@ class ApprovedArticleLogView(APIView):
 
     def post(self, request):
         """Create an approval record for the editor who approved the article."""
-        article_id = request.data.get("article")
+        if not hasattr(request.data, "get"):
+            raise ValidationError("Provide an article ID.")
+        article_id = serializers.IntegerField(
+            min_value=1, max_value=2**63 - 1
+        ).run_validation(request.data.get("article"))
         article = get_object_or_404(Article, pk=article_id)
         if not article.approved or article.approved_by_id != request.user.pk:
-            raise ValidationError("The article must be approved by this editor before logging.")
-        log, created = ApprovedArticleLog.objects.get_or_create(
+            raise ValidationError(
+                "The article must be approved by this editor before logging."
+            )
+        log, created = ApprovedArticleLog.objects.update_or_create(
             article=article,
             defaults={"approved_by": request.user},
         )

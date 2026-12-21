@@ -1,1 +1,31 @@
-{% extends 'news/base.html' %}{% block title %}Newsletters | Red Devils Newsroom{% endblock %}{% block content %}<section class="subpage-hero"><p class="eyebrow">More than the headlines</p><h1>Newsletters</h1><p>Selected stories and perspectives from the newsroom.</p></section><div class="newsletter-grid newsletter-grid-large">{% for newsletter in newsletters %}<a class="newsletter-card" href="{% url 'newsletter_detail' newsletter.pk %}"><span class="newsletter-icon">R</span><span><small>{{ newsletter.published_at|date:'d M Y' }}</small><strong>{{ newsletter.title }}</strong><em>{{ newsletter.description|truncatewords:16 }}</em></span><span class="arrow">↗</span></a>{% empty %}<div class="empty-state"><h3>No newsletters published yet</h3><p>Check back after the newsroom's next round-up.</p></div>{% endfor %}</div>{% endblock %}
+{% extends "news/base.html" %}
+{% block title %}Newsletters | Red Devils Newsroom{% endblock %}
+{% block content %}
+    <section class="subpage-hero">
+        <p class="eyebrow">More than the headlines</p>
+        <h1>Newsletters</h1>
+        <p>Selected stories and perspectives from the newsroom.</p>
+        {% if user.role == "editor" or user.role == "journalist" %}
+            <a class="button button-red" href="{% url 'newsletter_create' %}">Create newsletter</a>
+        {% endif %}
+    </section>
+    <div class="newsletter-grid newsletter-grid-large">
+        {% for newsletter in newsletters %}
+            <a class="newsletter-card"
+               href="{% url 'newsletter_detail' newsletter.pk %}">
+                <span class="newsletter-icon">R</span>
+                <span>
+                    <small>{{ newsletter.published_at|date:'d M Y' }}</small>
+                    <strong>{{ newsletter.title }}</strong>
+                    <em>{{ newsletter.description|truncatewords:16 }}</em>
+                </span>
+                <span class="arrow">↗</span>
+            </a>
+        {% empty %}
+            <div class="empty-state">
+                <h3>No newsletters published yet</h3>
+                <p>Check back after the newsroom's next round-up.</p>
+            </div>
+        {% endfor %}
+    </div>
+{% endblock %}

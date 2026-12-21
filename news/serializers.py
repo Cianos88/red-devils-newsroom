@@ -2,8 +2,8 @@ from django.db.models import Q
 from rest_framework import serializers
 
 from .models import (
-    Article,
     ApprovedArticleLog,
+    Article,
     Newsletter,
     Publisher,
     User,
@@ -17,7 +17,7 @@ class UserSerializer(serializers.ModelSerializer):
         """Define the public user profile fields."""
 
         model = User
-        fields = ["id", "username", "email", "first_name", "last_name", "role"]
+        fields = ["id", "username", "first_name", "last_name", "role"]
         read_only_fields = fields
 
 
@@ -85,20 +85,6 @@ class ArticleSerializer(serializers.ModelSerializer):
             "approved_at",
         ]
 
-    def validate_publisher(self, publisher):
-        """Keep a journalist's submitted story within their publication memberships."""
-        request = self.context.get("request")
-        if (
-            publisher
-            and request
-            and request.user.role == User.Role.JOURNALIST
-            and not publisher.memberships.filter(user=request.user).exists()
-        ):
-            raise serializers.ValidationError(
-                "You must be affiliated with this publication."
-            )
-        return publisher
-
     def validate(self, attrs):
         """Prevent updates from changing an article's author or publication source."""
         if self.instance and "publisher" in attrs:
@@ -132,17 +118,27 @@ class NewsletterSerializer(serializers.ModelSerializer):
             "is_published",
             "published_at",
         ]
-        read_only_fields = ["id", "author", "created_at", "is_published", "published_at"]
+        read_only_fields = [
+            "id",
+            "author",
+            "created_at",
+            "is_published",
+            "published_at",
+        ]
 
     def __init__(self, *args, **kwargs):
         """Limit journalist newsletter choices to their own approved stories."""
         super().__init__(*args, **kwargs)
         request = self.context.get("request")
         if request and request.user.role == User.Role.JOURNALIST:
-            self.fields["articles"].queryset = Article.objects.filter(approved=True).filter(
-                Q(author=request.user)
-                | Q(publisher__memberships__user=request.user)
-            ).distinct()
+            self.fields["articles"].child_relation.queryset = (
+                Article.objects.filter(approved=True)
+                .filter(
+                    Q(author=request.user)
+                    | Q(publisher__memberships__user=request.user)
+                )
+                .distinct()
+            )
 
 
 class ApprovedArticleLogSerializer(serializers.ModelSerializer):

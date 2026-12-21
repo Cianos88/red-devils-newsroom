@@ -1,0 +1,119 @@
+[
+  {
+    "model": "news.user",
+    "pk": 1,
+    "fields": {
+      "password": "!",
+      "last_login": null,
+      "is_superuser": false,
+      "username": "demo_editor",
+      "first_name": "Alex",
+      "last_name": "Morgan",
+      "email": "editor@example.com",
+      "is_staff": false,
+      "is_active": true,
+      "date_joined": "2026-12-18T12:00:00Z",
+      "role": "editor",
+      "user_permissions": []
+    }
+  },
+  {
+    "model": "news.user",
+    "pk": 2,
+    "fields": {
+      "password": "!",
+      "last_login": null,
+      "is_superuser": false,
+      "username": "demo_writer",
+      "first_name": "Jamie",
+      "last_name": "Byrne",
+      "email": "journalist@example.com",
+      "is_staff": false,
+      "is_active": true,
+      "date_joined": "2026-12-18T12:00:00Z",
+      "role": "journalist",
+      "user_permissions": []
+    }
+  },
+  {
+    "model": "news.publisher",
+    "pk": 1,
+    "fields": {
+      "name": "Old Trafford Dispatch",
+      "slug": "old-trafford-dispatch",
+      "description": "Match-day reporting and considered analysis from the red side of Manchester.",
+      "created_at": "2026-12-18T12:00:00Z",
+      "members": []
+    }
+  },
+  {
+    "model": "news.publishermembership",
+    "pk": 1,
+    "fields": {
+      "publisher": 1,
+      "user": 2,
+      "joined_at": "2026-12-18T12:00:00Z"
+    }
+  },
+  {
+    "model": "news.publishermembership",
+    "pk": 2,
+    "fields": {
+      "publisher": 1,
+      "user": 1,
+      "joined_at": "2026-12-18T12:00:00Z"
+    }
+  },
+  {
+    "model": "news.article",
+    "pk": 1,
+    "fields": {
+      "title": "Finding space between the lines",
+      "content": "Watch United’s left winger the next time the ball goes out to the right. If he stays on the touchline, the full-back has a decision to make. Follow him and leave a gap beside the centre-half, or tuck in and give him time to take a pass.\n\nI’d like to see United use that space a bit earlier. By the time the ball has gone back through both centre-halves, the defence has usually shuffled across. One diagonal pass from midfield can give the winger a run at his man.\n\nThe run I’m watching is the one inside him. Even if the ball never comes, a midfielder running into that gap can take the covering defender with him. That’s often the difference between a one-on-one and another pass backwards.",
+      "author": 2,
+      "publisher": null,
+      "submitted_by": 2,
+      "created_at": "2026-12-18T12:00:00Z",
+      "updated_at": "2026-12-18T12:00:00Z",
+      "approved": true,
+      "approved_by": 1,
+      "approved_at": "2026-12-18T12:30:00Z",
+      "rejected_at": null,
+      "editor_note": ""
+    }
+  },
+  {
+    "model": "news.article",
+    "pk": 2,
+    "fields": {
+      "title": "What a compact midfield can offer",
+      "content": "There’s a familiar groan at Old Trafford when a clearance lands at the feet of an opposition midfielder. United have won the header, but ten seconds later the ball is back in the box.\n\nIt’s worth looking at where the midfielders are when the cross comes in. If all three drop alongside the centre-halves, nobody is left to pick up a loose ball on the edge of the area. Leave one player a few yards higher and United have an outlet as well as a chance to win the second ball.\n\nThat’s the first thing I’d look for on a replay. Pause it just before the header and see who has a clear run at the clearance.",
+      "author": null,
+      "publisher": 1,
+      "submitted_by": 2,
+      "created_at": "2026-12-18T11:00:00Z",
+      "updated_at": "2026-12-18T12:30:00Z",
+      "approved": true,
+      "approved_by": 1,
+      "approved_at": "2026-12-18T12:30:00Z",
+      "rejected_at": null,
+      "editor_note": ""
+    }
+  },
+  {
+    "model": "news.newsletter",
+    "pk": 1,
+    "fields": {
+      "title": "The Weekly Read",
+      "description": "Two ideas to take into the next match week.",
+      "created_at": "2026-12-18T12:45:00Z",
+      "author": 2,
+      "articles": [
+        1,
+        2
+      ],
+      "is_published": true,
+      "published_at": "2026-12-18T13:00:00Z"
+    }
+  }
+]

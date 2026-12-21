@@ -3,7 +3,6 @@ from django.contrib.contenttypes.models import ContentType
 
 from .models import User
 
-
 ROLE_PERMISSIONS = {
     User.Role.READER: [
         "view_article",
@@ -23,7 +22,6 @@ ROLE_PERMISSIONS = {
     ],
     User.Role.EDITOR: [
         "view_article",
-        "add_article",
         "change_article",
         "delete_article",
         "approve_article",
@@ -63,3 +61,8 @@ def sync_user_role_group(sender, instance, **kwargs):
     """Keep the user's Django group aligned with their role field."""
     group, _ = Group.objects.get_or_create(name=group_name_for_role(instance.role))
     instance.groups.set([group])
+    if instance.role != User.Role.READER:
+        instance.subscribed_publishers.clear()
+        instance.subscribed_journalists.clear()
+    if instance.role != User.Role.JOURNALIST:
+        instance.followers.clear()

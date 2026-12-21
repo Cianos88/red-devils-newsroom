@@ -9,8 +9,7 @@ class IsReader(BasePermission):
     def has_permission(self, request, view):
         """Return whether the account has the reader role."""
         return bool(
-            request.user.is_authenticated
-            and request.user.role == User.Role.READER
+            request.user.is_authenticated and request.user.role == User.Role.READER
         )
 
 
@@ -20,8 +19,7 @@ class IsJournalist(BasePermission):
     def has_permission(self, request, view):
         """Return whether the account has the journalist role."""
         return bool(
-            request.user.is_authenticated
-            and request.user.role == User.Role.JOURNALIST
+            request.user.is_authenticated and request.user.role == User.Role.JOURNALIST
         )
 
 
@@ -31,8 +29,7 @@ class IsEditor(BasePermission):
     def has_permission(self, request, view):
         """Return whether the account has the editor role."""
         return bool(
-            request.user.is_authenticated
-            and request.user.role == User.Role.EDITOR
+            request.user.is_authenticated and request.user.role == User.Role.EDITOR
         )
 
 

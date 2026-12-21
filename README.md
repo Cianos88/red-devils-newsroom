@@ -12,7 +12,15 @@ A Django news application for Manchester United readers. Readers can follow inde
 - Token-authenticated REST API for articles, subscriptions, publications, newsletters and approval logs.
 - SQLite for local development and tests, with a MariaDB configuration option.
 
+## Try the newsroom
+
+Open **Latest** to read an independent piece by Jamie Byrne and a story from Old Trafford Dispatch. Both appear in **The Weekly Read**. A reader can follow either source under **My sources**.
+
+For the editorial workflow, sign in as a journalist and choose **My newsroom → Submit a story**. An editor can request changes or approve the story in **Review queue**. When the writer edits a published piece, it goes back for review and disappears from public pages until approved again.
+
 ## Set up
+
+I used Python 3.13 on macOS. If you have the submission ZIP, extract it, open the `red_devils_newsroom` folder containing `manage.py` and skip the two Git commands below.
 
 Clone the repository and enter the project folder.
 
@@ -34,6 +42,18 @@ Install the project dependencies and create the local database.
 python -m pip install -r requirements.txt
 python manage.py migrate
 ```
+
+To populate the homepage with optional sample content, load the demo fixture once
+after migrating and before adding your own accounts or content.
+
+```bash
+python manage.py loaddata demo_content
+```
+
+The fixture adds a publication, journalist and editor accounts, two approved
+sample articles, and a published newsletter. The names and articles are examples for the demo.
+Use a fresh database because the fixture uses fixed record IDs. The sample accounts
+have unusable passwords, so create your own accounts to try the role-based flows.
 
 Create an administrator account, then start the development server.
 
@@ -58,13 +78,15 @@ export DEFAULT_FROM_EMAIL=newsroom@example.com
 
 ## Run the tests
 
+The tests use a separate database. They cover permissions, article reviews, subscriptions, email recipients, newsletters and API responses. The HTTP call for approval logging is mocked in the unit tests.
+
 ```bash
 python manage.py test
 ```
 
 ## API
 
-All API routes require a token. Obtain one at `POST /api/token/` with a username and password. Include it with subsequent requests as `Authorization: Token <token>`.
+The API requires token authentication, except for the token-issuing endpoint. Obtain a token at `POST /api/token/` with a username and password, then include it with subsequent requests as `Authorization: Token <token>`.
 
 | Route | Use |
 | --- | --- |
@@ -77,6 +99,10 @@ All API routes require a token. Obtain one at `POST /api/token/` with a username
 | `POST /api/articles/<id>/approve/` | Approve a submission as an editor |
 | `GET /api/publishers/` | List publications and their newsroom members |
 | `GET /api/newsletters/` | List published newsletters |
+| `POST /api/newsletters/` | Create an issue as a journalist or editor |
+| `GET`, `PUT`, `PATCH`, `DELETE /api/newsletters/<id>/` | Read or manage an issue according to role and ownership |
+| `POST /api/newsletters/<id>/publish/` | Publish an issue and email followers |
+| `GET /api/approved/` | Check approval records as an editor |
 | `POST /api/approved/` | Record an editor's article approval |
 | `GET /api/me/` | View the authenticated account's safe profile fields |
 
@@ -113,6 +139,8 @@ export DB_HOST=127.0.0.1
 export DB_PORT=3306
 python manage.py migrate
 ```
+
+For a fresh MariaDB demo, run `python manage.py loaddata demo_content` after migrating. Migrations create the tables. They do not copy existing SQLite records.
 
 Stop the local service when it is not needed with `brew services stop mariadb`.
 

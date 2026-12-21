@@ -1,1 +1,20 @@
-{% extends 'news/base.html' %}{% block title %}{{ heading }} | Red Devils Newsroom{% endblock %}{% block content %}<div class="form-layout form-layout-single"><div class="form-intro"><p class="eyebrow">Journalist desk</p><h1>{{ heading }}</h1><p>Stories are checked by an editor before readers can see them.</p></div><section class="form-card"><form method="post">{% csrf_token %}{% include 'news/form_fields.html' with form=form %}<button class="button button-red" type="submit">Save and send for review <span>→</span></button></form></section></div>{% endblock %}
+{% extends "news/base.html" %}
+{% block title %}{{ heading }} | Red Devils Newsroom{% endblock %}
+{% block content %}
+    <div class="form-layout form-layout-single">
+        <div class="form-intro">
+            <p class="eyebrow">Journalist desk</p>
+            <h1>{{ heading }}</h1>
+            <p>Stories are checked by an editor before readers can see them.</p>
+        </div>
+        <section class="form-card">
+            <form method="post">
+                {% csrf_token %}
+                {% include "news/form_fields.html" with form=form %}
+                <button class="button button-red" type="submit">
+                    Save and send for review <span>→</span>
+                </button>
+            </form>
+        </section>
+    </div>
+{% endblock %}

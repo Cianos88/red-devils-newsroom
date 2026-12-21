@@ -3,10 +3,8 @@ from django.contrib.auth.forms import UserCreationForm
 
 from .models import (
     Article,
-    JournalistSubscription,
     Newsletter,
     Publisher,
-    PublisherSubscription,
     User,
 )
 
@@ -103,9 +101,9 @@ class NewsletterForm(forms.ModelForm):
         self.user = user
         articles = Article.objects.filter(approved=True)
         if user and user.role == User.Role.JOURNALIST:
-            articles = articles.filter(
-                author=user
-            ) | articles.filter(publisher__memberships__user=user)
+            articles = articles.filter(author=user) | articles.filter(
+                publisher__memberships__user=user
+            )
         self.fields["articles"].queryset = articles.distinct()
 
     def save(self, commit=True):

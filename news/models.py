@@ -88,7 +88,9 @@ class PublisherMembership(models.Model):
             User.Role.JOURNALIST,
             User.Role.EDITOR,
         }:
-            raise ValidationError("Only journalists and editors can join a publication.")
+            raise ValidationError(
+                "Only journalists and editors can join a publication."
+            )
 
     def __str__(self):
         """Return the user's newsroom affiliation."""
@@ -227,7 +229,9 @@ class Article(models.Model):
     def clean(self):
         """Check that the article source and submitting account are valid."""
         if self.author_id and self.author.role != User.Role.JOURNALIST:
-            raise ValidationError({"author": "An independent article needs a journalist author."})
+            raise ValidationError(
+                {"author": "An independent article needs a journalist author."}
+            )
         if self.submitted_by_id and self.submitted_by.role not in {
             User.Role.JOURNALIST,
             User.Role.EDITOR,

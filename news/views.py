@@ -5,8 +5,7 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -32,7 +31,9 @@ def role_required(*roles):
         def wrapped_view(request, *args, **kwargs):
             """Check the user's role before running the wrapped page view."""
             if request.user.role not in roles:
-                raise PermissionDenied("Your account does not have access to this page.")
+                raise PermissionDenied(
+                    "Your account does not have access to this page."
+                )
             return view_func(request, *args, **kwargs)
 
         return wrapped_view
@@ -132,7 +133,9 @@ def article_create(request):
     form = ArticleSubmissionForm(request.POST or None, user=request.user)
     if request.method == "POST" and form.is_valid():
         article = form.save()
-        messages.success(request, "Your article has been sent to the editor for review.")
+        messages.success(
+            request, "Your article has been sent to the editor for review."
+        )
         return redirect("article_detail", pk=article.pk)
     return render(
         request,
@@ -145,10 +148,7 @@ def _can_manage_article(article, user):
     """Return whether the user may edit or remove this article."""
     return user.is_authenticated and (
         user.role == User.Role.EDITOR
-        or (
-            user.role == User.Role.JOURNALIST
-            and article.submitted_by_id == user.pk
-        )
+        or (user.role == User.Role.JOURNALIST and article.submitted_by_id == user.pk)
     )
 
 
@@ -201,9 +201,9 @@ def article_delete(request, pk):
 @role_required(User.Role.EDITOR)
 def review_queue(request):
     """Show unapproved article submissions to editors."""
-    articles = Article.objects.filter(approved=False).select_related(
-        "author", "publisher", "submitted_by"
-    )
+    articles = Article.objects.filter(
+        approved=False, rejected_at__isnull=True
+    ).select_related("author", "publisher", "submitted_by")
     return render(request, "news/review_queue.html", {"articles": articles})
 
 
@@ -221,12 +221,12 @@ def review_article(request, pk):
         if result["api_logged"]:
             messages.success(
                 request,
-                "The article was approved, emailed, and recorded by the API.",
+                f"Article approved and logged. Emails sent: {result['email_count']}.",
             )
         else:
             messages.warning(
                 request,
-                "The article was approved and emailed, but API logging failed.",
+                "Article approved. The API could not record the approval.",
             )
     elif decision == "reject":
         reject_article(article, request.user, request.POST.get("editor_note", ""))
@@ -238,23 +238,33 @@ def review_article(request, pk):
 
 def newsletter_list(request):
     """List published newsletters."""
-    newsletters = Newsletter.objects.filter(is_published=True).prefetch_related("articles")
+    newsletters = Newsletter.objects.filter(is_published=True).prefetch_related(
+        "articles"
+    )
     return render(request, "news/newsletter_list.html", {"newsletters": newsletters})
 
 
 def newsletter_detail(request, pk):
     """Show a published newsletter or its owner's draft."""
     newsletter = get_object_or_404(
-        Newsletter.objects.prefetch_related("articles"),
+        Newsletter.objects.select_related("author"),
         pk=pk,
     )
     can_view_draft = request.user.is_authenticated and (
-        request.user.role == User.Role.EDITOR
-        or newsletter.author_id == request.user.pk
+        request.user.role == User.Role.EDITOR or newsletter.author_id == request.user.pk
     )
     if not newsletter.is_published and not can_view_draft:
         raise PermissionDenied("This newsletter has not been published.")
-    return render(request, "news/newsletter_detail.html", {"newsletter": newsletter})
+    return render(
+        request,
+        "news/newsletter_detail.html",
+        {
+            "newsletter": newsletter,
+            "stories": newsletter.articles.filter(approved=True).select_related(
+                "author", "publisher"
+            ),
+        },
+    )
 
 
 @role_required(User.Role.JOURNALIST, User.Role.EDITOR)
@@ -272,7 +282,10 @@ def newsletter_create(request):
 def newsletter_edit(request, pk):
     """Edit a newsletter while preserving its original author."""
     newsletter = get_object_or_404(Newsletter, pk=pk)
-    if request.user.role != User.Role.EDITOR and newsletter.author_id != request.user.pk:
+    if (
+        request.user.role != User.Role.EDITOR
+        and newsletter.author_id != request.user.pk
+    ):
         raise PermissionDenied("You cannot edit this newsletter.")
     form = NewsletterForm(request.POST or None, instance=newsletter, user=request.user)
     if request.method == "POST" and form.is_valid():
@@ -283,7 +296,9 @@ def newsletter_edit(request, pk):
         form.save_m2m()
         messages.success(request, "The newsletter was updated and saved as a draft.")
         return redirect("newsletter_detail", pk=newsletter.pk)
-    return render(request, "news/newsletter_form.html", {"form": form, "newsletter": newsletter})
+    return render(
+        request, "news/newsletter_form.html", {"form": form, "newsletter": newsletter}
+    )
 
 
 @role_required(User.Role.JOURNALIST, User.Role.EDITOR)
@@ -291,7 +306,10 @@ def newsletter_edit(request, pk):
 def newsletter_delete(request, pk):
     """Delete a newsletter owned by the journalist or managed by an editor."""
     newsletter = get_object_or_404(Newsletter, pk=pk)
-    if request.user.role != User.Role.EDITOR and newsletter.author_id != request.user.pk:
+    if (
+        request.user.role != User.Role.EDITOR
+        and newsletter.author_id != request.user.pk
+    ):
         raise PermissionDenied("You cannot delete this newsletter.")
     newsletter.delete()
     messages.success(request, "The newsletter has been deleted.")
@@ -308,12 +326,17 @@ def newsletter_delete(request, pk):
 def newsletter_publish(request, pk):
     """Publish an owned newsletter and notify readers who follow its sources."""
     newsletter = get_object_or_404(Newsletter, pk=pk)
-    if request.user.role != User.Role.EDITOR and newsletter.author_id != request.user.pk:
+    if (
+        request.user.role != User.Role.EDITOR
+        and newsletter.author_id != request.user.pk
+    ):
         raise PermissionDenied("You cannot publish this newsletter.")
     try:
         sent_count = publish_newsletter(newsletter)
     except ValidationError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, f"Newsletter published. Email sent to {sent_count} reader(s).")
+        messages.success(
+            request, f"Newsletter published. Email sent to {sent_count} reader(s)."
+        )
     return redirect("newsletter_detail", pk=newsletter.pk)

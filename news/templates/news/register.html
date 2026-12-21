@@ -1,3 +1,27 @@
-{% extends 'news/base.html' %}
+{% extends "news/base.html" %}
 {% block title %}Join | Red Devils Newsroom{% endblock %}
-{% block content %}<div class="form-layout"><div class="form-intro"><p class="eyebrow">Come closer to the story</p><h1>Make it<br><span>your newsroom.</span></h1><p>Create a reader account to follow the publications and journalists you care about.</p></div><section class="form-card"><h2>Create a reader account</h2><form method="post">{% csrf_token %}{% include 'news/form_fields.html' with form=form %}<button class="button button-red" type="submit">Create account <span>→</span></button></form><p class="form-footnote">Already registered? <a href="{% url 'login' %}">Log in</a></p></section></div>{% endblock %}
+{% block content %}
+    <div class="form-layout">
+        <div class="form-intro">
+            <p class="eyebrow">Come closer to the story</p>
+            <h1>
+                Make it
+                <br>
+                <span>your newsroom.</span>
+            </h1>
+            <p>Create a reader account to follow the publications and journalists you care about.</p>
+        </div>
+        <section class="form-card">
+            <h2>Create a reader account</h2>
+            <form method="post">
+                {% csrf_token %}
+                {% include "news/form_fields.html" with form=form %}
+                <button class="button button-red" type="submit">
+                    Create account <span>→</span>
+                </button>
+            </form>
+            <p class="form-footnote">Already registered? <a href="{% url 'login' %}">Log in</a>
+            </p>
+        </section>
+    </div>
+{% endblock %}

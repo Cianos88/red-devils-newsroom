@@ -1,15 +1,15 @@
 import logging
+from smtplib import SMTPException
 
 import requests
 from django.conf import settings
-from django.core.mail import send_mail
 from django.core.exceptions import ValidationError
+from django.core.mail import send_mass_mail
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
-from .models import Article, Newsletter, User
-
+from .models import User
 
 logger = logging.getLogger(__name__)
 
@@ -29,17 +29,27 @@ def article_subscriber_emails(article):
     return list(readers.exclude(email="").values_list("email", flat=True).distinct())
 
 
+def notify_readers(subject, message, recipients):
+    """Send individual messages so readers cannot see other addresses."""
+    messages = [
+        (subject, message, settings.DEFAULT_FROM_EMAIL, [email]) for email in recipients
+    ]
+    try:
+        return send_mass_mail(messages, fail_silently=False)
+    except (OSError, SMTPException):
+        logger.exception("Could not deliver newsroom email")
+        return 0
+
+
 def send_approved_article(article):
     """Email an approved article to the readers who follow its source."""
     recipients = article_subscriber_emails(article)
     if not recipients:
         return 0
-    return send_mail(
+    return notify_readers(
         subject=f"New article from {article.source_name}: {article.title}",
         message=f"{article.title}\n\n{article.content}",
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=recipients,
-        fail_silently=True,
+        recipients=recipients,
     )
 
 
@@ -89,29 +99,45 @@ def approve_article(article, editor, request):
 def reject_article(article, editor, note=""):
     """Mark an unapproved submission as rejected with an optional note."""
     if article.approved:
-        raise ValidationError("An approved article cannot be rejected from the review queue.")
+        raise ValidationError(
+            "An approved article cannot be rejected from the review queue."
+        )
     article.rejected_at = timezone.now()
     article.approved_by = editor
     article.editor_note = note.strip()[:300]
-    article.save(update_fields=["rejected_at", "approved_by", "editor_note", "updated_at"])
+    article.save(
+        update_fields=["rejected_at", "approved_by", "editor_note", "updated_at"]
+    )
 
 
 def newsletter_subscriber_emails(newsletter):
     """Return unique reader emails following sources in a newsletter."""
-    publisher_ids = newsletter.articles.exclude(publisher__isnull=True).values_list(
-        "publisher_id", flat=True
+    publisher_ids = (
+        newsletter.articles.filter(approved=True)
+        .exclude(publisher__isnull=True)
+        .values_list("publisher_id", flat=True)
     )
-    journalist_ids = newsletter.articles.exclude(author__isnull=True).values_list(
-        "author_id", flat=True
+    journalist_ids = (
+        newsletter.articles.filter(approved=True)
+        .exclude(author__isnull=True)
+        .values_list("author_id", flat=True)
     )
-    publisher_emails = User.objects.filter(
-        role=User.Role.READER,
-        publisher_subscriptions__publisher_id__in=publisher_ids,
-    ).exclude(email="").values_list("email", flat=True)
-    journalist_emails = User.objects.filter(
-        role=User.Role.READER,
-        journalist_subscriptions__journalist_id__in=journalist_ids,
-    ).exclude(email="").values_list("email", flat=True)
+    publisher_emails = (
+        User.objects.filter(
+            role=User.Role.READER,
+            publisher_subscriptions__publisher_id__in=publisher_ids,
+        )
+        .exclude(email="")
+        .values_list("email", flat=True)
+    )
+    journalist_emails = (
+        User.objects.filter(
+            role=User.Role.READER,
+            journalist_subscriptions__journalist_id__in=journalist_ids,
+        )
+        .exclude(email="")
+        .values_list("email", flat=True)
+    )
     return sorted(set(publisher_emails).union(journalist_emails))
 
 
@@ -129,13 +155,10 @@ def publish_newsletter(newsletter):
     if not recipients:
         return 0
     article_lines = "\n".join(
-        f"- {article.title}\n  {article.content[:240]}"
-        for article in articles
+        f"- {article.title}\n  {article.content[:240]}" for article in articles
     )
-    return send_mail(
+    return notify_readers(
         subject=f"Red Devils Newsroom: {newsletter.title}",
         message=f"{newsletter.description}\n\n{article_lines}",
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=recipients,
-        fail_silently=True,
+        recipients=recipients,
     )

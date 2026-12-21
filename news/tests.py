@@ -2,7 +2,7 @@
 
 from unittest.mock import Mock, patch
 
-from django.contrib.auth.models import Group
+import requests
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -10,8 +10,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from .models import (
-    Article,
     ApprovedArticleLog,
+    Article,
     JournalistSubscription,
     Newsletter,
     Publisher,
@@ -19,7 +19,7 @@ from .models import (
     PublisherSubscription,
     User,
 )
-from .services import approve_article, publish_newsletter
+from .services import publish_newsletter
 
 
 class NewsroomTestCase(TestCase):
@@ -29,18 +29,26 @@ class NewsroomTestCase(TestCase):
     def setUpTestData(cls):
         """Create shared reader, newsroom staff, and publication records."""
         cls.reader = User.objects.create_user(
-            username="reader", password="A-valid-password-734!", email="reader@example.com"
+            username="reader",
+            password="A-valid-password-734!",
+            email="reader@example.com",
         )
         cls.journalist = User.objects.create_user(
-            username="writer", password="A-valid-password-734!", email="writer@example.com",
+            username="writer",
+            password="A-valid-password-734!",
+            email="writer@example.com",
             role=User.Role.JOURNALIST,
         )
         cls.other_journalist = User.objects.create_user(
-            username="writer-two", password="A-valid-password-734!", email="writer2@example.com",
+            username="writer-two",
+            password="A-valid-password-734!",
+            email="writer2@example.com",
             role=User.Role.JOURNALIST,
         )
         cls.editor = User.objects.create_user(
-            username="editor", password="A-valid-password-734!", email="editor@example.com",
+            username="editor",
+            password="A-valid-password-734!",
+            email="editor@example.com",
             role=User.Role.EDITOR,
         )
         cls.publisher = Publisher.objects.create(
@@ -78,17 +86,25 @@ class ModelAndRoleTests(NewsroomTestCase):
         """Saving a changed role also updates the user's group."""
         self.reader.role = User.Role.JOURNALIST
         self.reader.save()
-        self.assertEqual(list(self.reader.groups.values_list("name", flat=True)), ["Journalist"])
+        self.assertEqual(
+            list(self.reader.groups.values_list("name", flat=True)), ["Journalist"]
+        )
 
     def test_publication_subscription_is_unique_and_tracks_reader(self):
         """A reader can follow a publication through the subscription relation."""
-        PublisherSubscription.objects.create(reader=self.reader, publisher=self.publisher)
-        self.assertTrue(self.reader.subscribed_publishers.filter(pk=self.publisher.pk).exists())
+        PublisherSubscription.objects.create(
+            reader=self.reader, publisher=self.publisher
+        )
+        self.assertTrue(
+            self.reader.subscribed_publishers.filter(pk=self.publisher.pk).exists()
+        )
         self.assertEqual(PublisherSubscription.objects.count(), 1)
 
     def test_reader_can_follow_a_journalist(self):
         """A journalist's follower relation includes subscribed readers."""
-        JournalistSubscription.objects.create(reader=self.reader, journalist=self.journalist)
+        JournalistSubscription.objects.create(
+            reader=self.reader, journalist=self.journalist
+        )
         self.assertIn(self.reader, self.journalist.followers.all())
 
 
@@ -116,7 +132,11 @@ class BrowserWorkflowTests(NewsroomTestCase):
         self.client.force_login(self.journalist)
         response = self.client.post(
             reverse("article_create"),
-            {"title": "United's next test", "content": "A full preview.", "publisher": ""},
+            {
+                "title": "United's next test",
+                "content": "A full preview.",
+                "publisher": "",
+            },
         )
         article = Article.objects.get(title="United's next test")
         self.assertRedirects(response, reverse("article_detail", args=[article.pk]))
@@ -148,12 +168,22 @@ class BrowserWorkflowTests(NewsroomTestCase):
         self.assertRedirects(response, reverse("journalist_dashboard"))
         self.assertFalse(Article.objects.filter(pk=article.pk).exists())
 
-    def test_editor_can_approve_submission_and_sees_queue_empty(self):
-        """The editorial queue displays articles awaiting a decision."""
+    @patch("news.services.requests.post")
+    def test_editor_can_approve_submission_and_sees_queue_empty(self, post_request):
+        """An editor can approve an article and remove it from the review queue."""
+        post_request.return_value = Mock(status_code=201)
         article = self.make_article()
         self.client.force_login(self.editor)
-        response = self.client.get(reverse("review_queue"))
-        self.assertContains(response, article.title)
+        response = self.client.post(
+            reverse("review_article", args=[article.pk]),
+            {"decision": "approve"},
+        )
+        self.assertRedirects(response, reverse("review_queue"))
+        article.refresh_from_db()
+        self.assertTrue(article.approved)
+        self.assertEqual(article.approved_by, self.editor)
+        self.assertNotContains(self.client.get(reverse("review_queue")), article.title)
+        post_request.assert_called_once()
 
 
 class ArticleApiTests(NewsroomTestCase):
@@ -196,8 +226,12 @@ class ArticleApiTests(NewsroomTestCase):
             approved=True,
             approved_by=self.editor,
         )
-        PublisherSubscription.objects.create(reader=self.reader, publisher=self.publisher)
-        JournalistSubscription.objects.create(reader=self.reader, journalist=self.journalist)
+        PublisherSubscription.objects.create(
+            reader=self.reader, publisher=self.publisher
+        )
+        JournalistSubscription.objects.create(
+            reader=self.reader, journalist=self.journalist
+        )
         self.api.force_authenticate(self.reader)
         response = self.api.get("/api/articles/subscribed/")
         self.assertEqual(response.status_code, 200)
@@ -230,7 +264,7 @@ class ArticleApiTests(NewsroomTestCase):
             "/api/articles/",
             {"title": "A story", "content": "Text", "publisher": other_publisher.pk},
         )
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 403)
 
     def test_reader_cannot_submit_article(self):
         """Reader accounts cannot create articles through the API."""
@@ -252,6 +286,14 @@ class ArticleApiTests(NewsroomTestCase):
         """A journalist can delete their own story through the API."""
         article = self.make_article()
         self.api.force_authenticate(self.journalist)
+        response = self.api.delete(f"/api/articles/{article.pk}/")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Article.objects.filter(pk=article.pk).exists())
+
+    def test_editor_can_delete_article(self):
+        """Editors can remove a submitted story through the API."""
+        article = self.make_article()
+        self.api.force_authenticate(self.editor)
         response = self.api.delete(f"/api/articles/{article.pk}/")
         self.assertEqual(response.status_code, 204)
         self.assertFalse(Article.objects.filter(pk=article.pk).exists())
@@ -280,6 +322,7 @@ class ArticleApiTests(NewsroomTestCase):
     @patch("news.services.requests.post")
     def test_editor_approval_emails_reader_and_posts_api_log(self, post_request):
         """Approval emails followers and calls the approval-log endpoint."""
+
         def record_api_post(url, json, headers, timeout):
             """Record the mocked request at the API boundary."""
             ApprovedArticleLog.objects.create(
@@ -289,19 +332,26 @@ class ArticleApiTests(NewsroomTestCase):
 
         post_request.side_effect = record_api_post
         reader_two = User.objects.create_user(
-            username="reader-two", password="A-valid-password-734!", email="reader2@example.com"
+            username="reader-two",
+            password="A-valid-password-734!",
+            email="reader2@example.com",
         )
-        PublisherSubscription.objects.create(reader=self.reader, publisher=self.publisher)
-        PublisherSubscription.objects.create(reader=reader_two, publisher=self.publisher)
+        PublisherSubscription.objects.create(
+            reader=self.reader, publisher=self.publisher
+        )
+        PublisherSubscription.objects.create(
+            reader=reader_two, publisher=self.publisher
+        )
         article = self.make_article(publisher=self.publisher, author=None)
         self.api.force_authenticate(self.editor)
         response = self.api.post(f"/api/articles/{article.pk}/approve/")
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["approved"])
-        self.assertEqual(response.data["email_count"], 1)
+        self.assertEqual(response.data["email_count"], 2)
         self.assertTrue(response.data["api_logged"])
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertCountEqual(mail.outbox[0].to, [self.reader.email, reader_two.email])
+        self.assertCountEqual(
+            [msg.to for msg in mail.outbox], [[self.reader.email], [reader_two.email]]
+        )
         post_request.assert_called_once()
         self.assertEqual(ApprovedArticleLog.objects.filter(article=article).count(), 1)
 
@@ -337,7 +387,9 @@ class ArticleApiTests(NewsroomTestCase):
     def test_article_api_cannot_change_publication_source(self):
         """Article updates cannot transfer a story to another publication."""
         article = self.make_article(publisher=self.publisher, author=None)
-        other_publisher = Publisher.objects.create(name="Second desk", slug="second-desk")
+        other_publisher = Publisher.objects.create(
+            name="Second desk", slug="second-desk"
+        )
         self.api.force_authenticate(self.journalist)
         response = self.api.patch(
             f"/api/articles/{article.pk}/", {"publisher": other_publisher.pk}
@@ -372,7 +424,11 @@ class NewsletterApiTests(NewsroomTestCase):
         self.api.force_authenticate(self.journalist)
         response = self.api.post(
             "/api/newsletters/",
-            {"title": "Weekend notes", "description": "Round-up", "articles": [article.pk]},
+            {
+                "title": "Weekend notes",
+                "description": "Round-up",
+                "articles": [article.pk],
+            },
             format="json",
         )
         self.assertEqual(response.status_code, 201)
@@ -443,9 +499,13 @@ class NewsletterApiTests(NewsroomTestCase):
     def test_publishing_newsletter_emails_followers_once(self):
         """Publishing emails followers and repeated publishing sends no duplicate."""
         article = self.make_article(approved=True, approved_by=self.editor)
-        newsletter = Newsletter.objects.create(title="Match-week", author=self.journalist)
+        newsletter = Newsletter.objects.create(
+            title="Match-week", author=self.journalist
+        )
         newsletter.articles.add(article)
-        JournalistSubscription.objects.create(reader=self.reader, journalist=self.journalist)
+        JournalistSubscription.objects.create(
+            reader=self.reader, journalist=self.journalist
+        )
         sent = publish_newsletter(newsletter)
         self.assertEqual(sent, 1)
         self.assertTrue(newsletter.is_published)
@@ -453,3 +513,170 @@ class NewsletterApiTests(NewsroomTestCase):
         self.assertEqual(publish_newsletter(newsletter), 0)
         self.assertEqual(len(mail.outbox), 1)
 
+
+class ReviewTests(NewsroomTestCase):
+    """Cover review decisions, permissions and invalid requests."""
+
+    def setUp(self):
+        """Start with an editor and a fresh client."""
+        self.api = APIClient()
+        self.api.force_authenticate(self.editor)
+
+    def test_permissions_match_roles(self):
+        """Only journalists submit and only editors approve articles."""
+        self.assertFalse(self.editor.has_perm("news.add_article"))
+        self.assertTrue(self.editor.has_perm("news.approve_article"))
+        self.assertTrue(self.journalist.has_perm("news.add_article"))
+        self.assertFalse(self.journalist.has_perm("news.approve_article"))
+        self.assertFalse(self.reader.has_perm("news.change_newsletter"))
+        self.assertTrue(self.reader.has_perm("news.view_newsletter"))
+        self.assertEqual(self.api.post("/api/articles/", {}).status_code, 403)
+
+    def test_approval_id_validation(self):
+        """Distinguish malformed requests from missing records."""
+        for data in ({}, {"article": "abc"}, {"article": -1}, []):
+            self.assertEqual(
+                self.api.post("/api/approved/", data, format="json").status_code, 400
+            )
+        self.assertEqual(
+            self.api.post("/api/approved/", {"article": 9999}).status_code, 404
+        )
+        self.assertEqual(self.api.post("/api/articles/abc/approve/").status_code, 404)
+
+    def test_editor_put_hides_revised_article(self):
+        """A new version stays private even in an existing newsletter."""
+        article = self.make_article(approved=True, approved_by=self.editor)
+        issue = Newsletter.objects.create(
+            author=self.editor, title="Sunday", is_published=True
+        )
+        issue.articles.add(article)
+        url = f"/api/articles/{article.pk}/"
+        self.assertEqual(
+            self.api.put(
+                url, {"title": "Pending changes", "content": "Private copy"}
+            ).status_code,
+            200,
+        )
+        self.api.force_authenticate(self.reader)
+        self.assertEqual(self.api.get(url).status_code, 404)
+        self.assertEqual(
+            self.api.get(f"/api/newsletters/{issue.pk}/").data["articles"], []
+        )
+        self.assertNotContains(
+            self.client.get(reverse("newsletter_detail", args=[issue.pk])),
+            "Private copy",
+        )
+
+    def test_journalist_newsletter_restriction(self):
+        """An unrelated writer cannot curate another writer's independent story."""
+        article = self.make_article(approved=True, approved_by=self.editor)
+        self.api.force_authenticate(self.other_journalist)
+        response = self.api.post(
+            "/api/newsletters/",
+            {"title": "Preview", "articles": [article.pk]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_return_and_resubmit(self):
+        """Feedback reaches the writer before a revised story re-enters review."""
+        story = self.make_article()
+        self.client.force_login(self.editor)
+        self.client.post(
+            reverse("review_article", args=[story.pk]),
+            {"decision": "reject", "editor_note": "Check the score"},
+        )
+        self.assertNotContains(self.client.get(reverse("review_queue")), story.title)
+        self.client.force_login(self.journalist)
+        self.assertContains(
+            self.client.get(reverse("article_detail", args=[story.pk])),
+            "Check the score",
+        )
+        self.client.post(
+            reverse("article_edit", args=[story.pk]),
+            {"title": story.title, "content": "Corrected"},
+        )
+        self.client.force_login(self.editor)
+        self.assertContains(self.client.get(reverse("review_queue")), story.title)
+
+    def test_publisher_feed(self):
+        """A reader following only a publication sees its approved stories."""
+        self.reader.subscribed_publishers.add(self.publisher)
+        self.make_article()
+        self.make_article(approved=True, approved_by=self.editor)
+        story = self.make_article(
+            author=None,
+            publisher=self.publisher,
+            approved=True,
+            approved_by=self.editor,
+        )
+        self.api.force_authenticate(self.reader)
+        rows = self.api.get("/api/articles/subscribed/").data
+        self.assertEqual([row["id"] for row in rows], [story.pk])
+
+    def test_public_registration(self):
+        """Public registration cannot grant an editor role."""
+        password = "Matchday-9283-example"
+        response = self.client.post(
+            reverse("register"),
+            {
+                "username": "supporter",
+                "email": "test@example.com",
+                "role": "editor",
+                "password1": password,
+                "password2": password,
+            },
+        )
+        self.assertRedirects(response, reverse("home"))
+        self.assertEqual(User.objects.get(username="supporter").role, "reader")
+        self.assertEqual(self.client.get(reverse("review_queue")).status_code, 403)
+
+    def test_editor_newsletter_workflow(self):
+        """Create, edit, publish and remove an issue from the editor pages."""
+        article = self.make_article(approved=True, approved_by=self.editor)
+        self.client.force_login(self.editor)
+        self.assertContains(
+            self.client.get(reverse("newsletter_list")), reverse("newsletter_create")
+        )
+        data = {"title": "Weekend", "articles": [article.pk]}
+        self.client.post(reverse("newsletter_create"), data)
+        issue = Newsletter.objects.get()
+        data["title"] = "Saturday read"
+        self.client.post(reverse("newsletter_edit", args=[issue.pk]), data)
+        self.client.post(reverse("newsletter_publish", args=[issue.pk]))
+        self.assertContains(self.client.get(reverse("newsletter_list")), data["title"])
+        self.client.post(reverse("newsletter_delete", args=[issue.pk]))
+        self.assertFalse(Newsletter.objects.exists())
+
+    @patch("news.services.requests.post", side_effect=requests.Timeout)
+    def test_logging_failure(self, post):
+        """Keep approval and report an unavailable logging endpoint."""
+        article = self.make_article()
+        with self.assertLogs("news.services", level="ERROR"):
+            result = self.api.post(f"/api/articles/{article.pk}/approve/")
+        self.assertTrue(result.data["approved"])
+        self.assertFalse(result.data["api_logged"])
+
+
+class DemoTests(TestCase):
+    """Check that the optional demo loads with valid permissions."""
+
+    fixtures = ["demo_content"]
+
+    def test_demo_pages(self):
+        """Both bylines, the newsletter and the publication are available."""
+        for user in User.objects.all():
+            self.assertFalse(user.has_usable_password())
+            self.assertTrue(user.groups.filter(name=user.role.title()).exists())
+        for path in [
+            "/",
+            "/publishers/",
+            "/publishers/old-trafford-dispatch/",
+            "/newsletters/",
+            "/newsletters/1/",
+            "/articles/1/",
+            "/articles/2/",
+            "/login/",
+            "/register/",
+        ]:
+            self.assertEqual(self.client.get(path).status_code, 200, path)

@@ -1,9 +1,10 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
+from .access import sync_user_role_group
 from .models import (
-    Article,
     ApprovedArticleLog,
+    Article,
     JournalistSubscription,
     Newsletter,
     Publisher,
@@ -24,10 +25,17 @@ class PublisherMembershipInline(admin.TabularInline):
 class NewsUserAdmin(UserAdmin):
     """Show account roles in the Django user administration screens."""
 
+    def save_related(self, request, form, formsets, change):
+        """Keep the role group after the admin saves its group selection."""
+        super().save_related(request, form, formsets, change)
+        sync_user_role_group(User, form.instance)
+
     list_display = ["username", "email", "role", "is_staff", "is_active"]
     list_filter = ["role", "is_staff", "is_active"]
     fieldsets = UserAdmin.fieldsets + (("Newsroom role", {"fields": ("role",)}),)
-    add_fieldsets = UserAdmin.add_fieldsets + (("Newsroom role", {"fields": ("role",)}),)
+    add_fieldsets = UserAdmin.add_fieldsets + (
+        ("Newsroom role", {"fields": ("role",)}),
+    )
 
 
 @admin.register(Publisher)
