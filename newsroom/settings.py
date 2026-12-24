@@ -26,6 +26,7 @@ SECRET_KEY = os.environ.get(
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
+EDITOR_SIGNUP_CODE = os.getenv("EDITOR_SIGNUP_CODE", "")
 DEBUG = os.environ.get("DJANGO_DEBUG", "true").lower() == "true"
 
 ALLOWED_HOSTS = [

@@ -55,14 +55,20 @@ sample articles, and a published newsletter. The names and articles are examples
 Use a fresh database because the fixture uses fixed record IDs. The sample accounts
 have unusable passwords, so create your own accounts to try the role-based flows.
 
-Create an administrator account, then start the development server.
+Start the development server. The three newsroom roles are available directly on the site.
 
 ```bash
-python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Open `http://127.0.0.1:8000/`. The administrator can add journalist and editor accounts in Django Admin and assign them to publications. Reader accounts can be created from the site.
+Open `http://127.0.0.1:8000/`. Select **Join** and choose a role. A Django administrator account is optional.
+
+1. Register a **Journalist**, then sign out.
+2. Register an **Editor** and choose **Publications → Create publication**. Enter the publication name and description, tick the journalist and save. The editor becomes a member automatically.
+3. Sign back in as the journalist. Under **My newsroom → Submit a story**, select the publication and send the story for review.
+4. A **Reader** can follow that publication under **My sources**. As the editor, open **Review queue** to approve the article. It now appears on the publication page.
+
+Editor registration is open in the local demo. Set `EDITOR_SIGNUP_CODE` in the environment to require an invitation. With `DJANGO_DEBUG=false`, editor registration always requires a configured code. Before hosting publicly, set a private `DJANGO_SECRET_KEY`, disable debug and restrict allowed hosts. None of the sign-up choices grants Django administrator access.
 
 The development email backend prints messages in the terminal. To send live email, select Django's SMTP backend and set the SMTP environment variables before starting Django.
 
@@ -122,9 +128,9 @@ At the MariaDB prompt, run the following SQL, choosing a password for the local 
 
 ```sql
 CREATE DATABASE red_devils_newsroom CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'newsroom_user'@'localhost' IDENTIFIED BY 'your-local-database-password';
-GRANT ALL PRIVILEGES ON red_devils_newsroom.* TO 'newsroom_user'@'localhost';
-FLUSH PRIVILEGES;
+CREATE USER 'newsroom_user'@'127.0.0.1' IDENTIFIED BY 'your-local-database-password';
+GRANT ALL PRIVILEGES ON red_devils_newsroom.* TO 'newsroom_user'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON test_red_devils_newsroom.* TO 'newsroom_user'@'127.0.0.1';
 EXIT;
 ```
 

@@ -13,7 +13,8 @@ from .forms import (
     ArticleEditForm,
     ArticleSubmissionForm,
     NewsletterForm,
-    ReaderRegistrationForm,
+    PublicationForm,
+    RegistrationForm,
     SubscriptionForm,
 )
 from .models import Article, Newsletter, Publisher, User
@@ -55,14 +56,18 @@ def home(request):
 
 
 def register(request):
-    """Register a reader account and sign the new reader in."""
+    """Sign in a new user and open the workspace for their role."""
     if request.user.is_authenticated:
         return redirect("home")
-    form = ReaderRegistrationForm(request.POST or None)
+    form = RegistrationForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         user = form.save()
         login(request, user)
-        messages.success(request, "Your reader account is ready.")
+        messages.success(request, f"Your {user.role} account is ready.")
+        if user.role == User.Role.EDITOR:
+            return redirect("publisher_list")
+        if user.role == User.Role.JOURNALIST:
+            return redirect("journalist_dashboard")
         return redirect("home")
     return render(request, "news/register.html", {"form": form})
 
@@ -86,6 +91,17 @@ def publisher_list(request):
     """List publications that readers can follow."""
     publishers = Publisher.objects.prefetch_related("memberships__user")
     return render(request, "news/publisher_list.html", {"publishers": publishers})
+
+
+@role_required(User.Role.EDITOR)
+def publisher_create(request):
+    """Let editors start a publication from the website."""
+    form = PublicationForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        publication = form.create_publication(request.user)
+        messages.success(request, "Publication created.")
+        return redirect("publisher_detail", slug=publication.slug)
+    return render(request, "news/publisher_form.html", {"form": form})
 
 
 def publisher_detail(request, slug):

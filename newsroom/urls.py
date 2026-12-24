@@ -28,6 +28,7 @@ urlpatterns = [
     path("articles/<int:pk>/edit/", views.article_edit, name="article_edit"),
     path("articles/<int:pk>/delete/", views.article_delete, name="article_delete"),
     path("publishers/", views.publisher_list, name="publisher_list"),
+    path("editor/publications/new/", views.publisher_create, name="publisher_create"),
     path("publishers/<slug:slug>/", views.publisher_detail, name="publisher_detail"),
     path("subscriptions/", views.subscriptions, name="subscriptions"),
     path("journalist/", views.journalist_dashboard, name="journalist_dashboard"),

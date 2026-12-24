@@ -76,7 +76,7 @@
                     <a class="text-link light-link" href="{% url 'subscriptions' %}">Manage my sources <span>→</span>
                     </a>
                 {% elif not user.is_authenticated %}
-                    <a class="text-link light-link" href="{% url 'register' %}">Create a reader account <span>→</span>
+                    <a class="text-link light-link" href="{% url 'register' %}">Create an account <span>→</span>
                     </a>
                 {% else %}
                     <a class="text-link light-link" href="{% url 'publisher_list' %}">Browse publications <span>→</span>

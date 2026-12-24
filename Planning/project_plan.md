@@ -25,7 +25,7 @@ Build a Django news site for Manchester United readers. Independent journalists 
 
 ## Roles and groups
 
-Each account has one role and is placed in the matching Django group. The role field is the application's source of truth. Group permissions provide the matching Django model permissions, while views and API permissions enforce ownership rules. Public registration creates reader accounts. Staff accounts are created by an administrator.
+Each account has one role and is placed in the matching Django group. The role field is the application's source of truth. Group permissions provide the matching Django model permissions, while views and API permissions enforce ownership rules. The Join page offers reader, journalist and editor accounts. Editor invitations are required outside local development. The editor can create a publication from the Publications page or review queue and select journalists to write for it. A reader cannot create publications or join the editorial team through this form.
 
 A journalist can edit or delete articles and newsletters they created. Editors can review and manage submissions. Only editors can approve articles. Readers see published content and their subscribed feed.
 

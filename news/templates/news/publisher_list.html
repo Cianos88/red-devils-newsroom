@@ -5,6 +5,9 @@
         <p class="eyebrow">The desks behind the stories</p>
         <h1>Our publications</h1>
         <p>Independent voices and editorial teams covering United from every angle.</p>
+        {% if user.role == "editor" %}
+            <a class="button button-red" href="{% url 'publisher_create' %}">Create publication →</a>
+        {% endif %}
     </section>
     <div class="publisher-grid">
         {% for publisher in publishers %}

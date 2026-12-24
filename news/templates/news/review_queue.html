@@ -5,6 +5,9 @@
         <p class="eyebrow">Editor desk</p>
         <h1>Review queue</h1>
         <p>Check submissions before they reach readers.</p>
+        {% if user.role == "editor" %}
+            <a class="button button-red" href="{% url 'publisher_create' %}">Create publication →</a>
+        {% endif %}
     </section>
     <div class="review-list">
         {% for article in articles %}

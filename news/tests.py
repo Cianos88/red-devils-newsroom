@@ -614,22 +614,71 @@ class ReviewTests(NewsroomTestCase):
         rows = self.api.get("/api/articles/subscribed/").data
         self.assertEqual([row["id"] for row in rows], [story.pk])
 
+    @override_settings(DEBUG=True, EDITOR_SIGNUP_CODE="")
     def test_public_registration(self):
-        """Public registration cannot grant an editor role."""
-        password = "Matchday-9283-example"
-        response = self.client.post(
-            reverse("register"),
-            {
-                "username": "supporter",
-                "email": "test@example.com",
-                "role": "editor",
-                "password1": password,
-                "password2": password,
-            },
-        )
-        self.assertRedirects(response, reverse("home"))
-        self.assertEqual(User.objects.get(username="supporter").role, "reader")
-        self.assertEqual(self.client.get(reverse("review_queue")).status_code, 403)
+        """Each public role gets its own group and workspace, never admin access."""
+        for role, page in [
+            ("reader", "home"),
+            ("journalist", "journalist_dashboard"),
+            ("editor", "publisher_list"),
+        ]:
+            with self.subTest(role=role):
+                self.client.logout()
+                response = self.client.post(reverse("register"), {
+                    "username": f"new_{role}", "email": f"{role}@example.org",
+                    "role": role, "is_staff": True, "is_superuser": True,
+                    "password1": "Matchday-9283-example",
+                    "password2": "Matchday-9283-example",
+                })
+                self.assertRedirects(response, reverse(page))
+                user = User.objects.get(username=f"new_{role}")
+                self.assertEqual(user.role, role)
+                self.assertTrue(user.groups.filter(name=role.title()).exists())
+                self.assertFalse(user.is_staff or user.is_superuser)
+
+    @override_settings(DEBUG=False, EDITOR_SIGNUP_CODE="invite-test")
+    def test_editor_invitation(self):
+        """Outside the demo, reject missing codes and unknown roles."""
+        data = {"username": "desk", "email": "desk@example.org", "role": "editor",
+                "password1": "Matchday-9283-example", "password2": "Matchday-9283-example"}
+        self.assertContains(self.client.post(reverse("register"), data), "valid editor code")
+        self.client.post(reverse("register"), dict(data, role="admin"))
+        self.assertFalse(User.objects.filter(username="desk").exists())
+        self.assertRedirects(self.client.post(reverse("register"),
+                             dict(data, editor_code="invite-test")), reverse("publisher_list"))
+
+    def test_publication_from_editor_desk(self):
+        """Create a publication and let its journalist send a story for review."""
+        self.client.force_login(self.editor)
+        url = reverse("publisher_create")
+        self.assertTrue(self.editor.has_perm("news.add_publisher"))
+        self.assertContains(self.client.get(reverse("publisher_list")), url)
+        data = {"name": "United Weekly", "journalists": [self.journalist.pk]}
+        response = self.client.post(url, data)
+        publication = Publisher.objects.get(slug="united-weekly")
+        self.assertRedirects(response, reverse("publisher_detail", args=[publication.slug]))
+        self.assertCountEqual(publication.members.all(), [self.editor, self.journalist])
+        self.assertContains(self.client.post(url, dict(data, name="United-Weekly")),
+                            "already uses this web address")
+        self.client.force_login(self.journalist)
+        self.client.post(reverse("article_create"), {
+            "title": "Derby day", "content": "Team news", "publisher": publication.pk,
+        })
+        story = Article.objects.get(title="Derby day")
+        self.assertEqual(story.publisher, publication)
+        self.assertFalse(story.approved)
+
+    def test_publication_access(self):
+        """Reject non-editors and prevent adding readers as writers."""
+        url = reverse("publisher_create")
+        self.assertEqual(self.client.get(url).status_code, 302)
+        data = {"name": "Invalid desk", "journalists": [self.reader.pk]}
+        for user in [self.reader, self.journalist]:
+            self.client.force_login(user)
+            self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.client.force_login(self.editor)
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        self.assertFalse(Publisher.objects.filter(name="Invalid desk").exists())
 
     def test_editor_newsletter_workflow(self):
         """Create, edit, publish and remove an issue from the editor pages."""

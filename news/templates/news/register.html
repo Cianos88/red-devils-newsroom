@@ -9,10 +9,10 @@
                 <br>
                 <span>your newsroom.</span>
             </h1>
-            <p>Create a reader account to follow the publications and journalists you care about.</p>
+            <p>Join as a reader to follow stories, a journalist to submit articles or an editor to create publications and review submissions.</p>
         </div>
         <section class="form-card">
-            <h2>Create a reader account</h2>
+            <h2>Create an account</h2>
             <form method="post">
                 {% csrf_token %}
                 {% include "news/form_fields.html" with form=form %}

@@ -1380,3 +1380,13 @@ h3,
         font-size: clamp(29px, 9.6vw, 47px);
     }
 }
+
+.field-row input[type="checkbox"] {
+    width: auto;
+    margin-right: 8px;
+    accent-color: var(--red);
+}
+
+.subpage-hero .button {
+    margin-top: 18px;
+}

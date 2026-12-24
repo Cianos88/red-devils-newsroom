@@ -1,0 +1,20 @@
+{% extends "news/base.html" %}
+{% block title %}Create publication | Red Devils Newsroom{% endblock %}
+{% block content %}
+    <div class="form-layout">
+        <div class="form-intro">
+            <p class="eyebrow">Editor desk</p>
+            <h1>Start a <span>publication.</span></h1>
+            <p>You’ll be its first editor. Choose the journalists who can submit stories here.</p>
+            <a class="back-link" href="{% url 'publisher_list' %}">← Publications</a>
+        </div>
+        <section class="form-card">
+            <h2>Publication details</h2>
+            <form method="post">
+                {% csrf_token %}
+                {% include "news/form_fields.html" with form=form %}
+                <button class="button button-red" type="submit">Create publication →</button>
+            </form>
+        </section>
+    </div>
+{% endblock %}

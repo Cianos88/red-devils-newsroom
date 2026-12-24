@@ -1,3 +1,7 @@
+from django.conf import settings
+from django.db import transaction
+from django.utils.crypto import constant_time_compare
+from django.utils.text import slugify
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 
@@ -9,25 +13,72 @@ from .models import (
 )
 
 
-class ReaderRegistrationForm(UserCreationForm):
-    """Create a reader account without exposing staff roles publicly."""
+class RegistrationForm(UserCreationForm):
+    """Choose a newsroom role without granting Django admin access."""
 
-    email = forms.EmailField()
+    email = forms.EmailField(max_length=254)
+    role = forms.ChoiceField(choices=User.Role.choices, initial=User.Role.READER)
+    editor_code = forms.CharField(
+        required=False, widget=forms.PasswordInput, label="Editor invitation code",
+        help_text="Only required for editors.",
+    )
 
     class Meta:
-        """Select public registration fields for new readers."""
+        """Limit public registration to account and newsroom fields."""
 
         model = User
-        fields = ["username", "email"]
+        fields = ["username", "email", "role"]
 
-    def save(self, commit=True):
-        """Save the account with the reader role."""
-        user = super().save(commit=False)
-        user.email = self.cleaned_data["email"]
-        user.role = User.Role.READER
-        if commit:
-            user.save()
-        return user
+    def __init__(self, *args, **kwargs):
+        """Hide the editor invitation field in the open local demo."""
+        super().__init__(*args, **kwargs)
+        if settings.DEBUG and not settings.EDITOR_SIGNUP_CODE:
+            self.fields.pop("editor_code")
+
+    def clean(self):
+        """Check editor invitations when the site is outside demo mode."""
+        data = super().clean()
+        if data.get("role") == User.Role.EDITOR and "editor_code" in self.fields:
+            code = settings.EDITOR_SIGNUP_CODE
+            if not code or not constant_time_compare(data.get("editor_code", ""), code):
+                self.add_error("editor_code", "Ask the newsroom for a valid editor code.")
+        return data
+
+
+class PublicationForm(forms.ModelForm):
+    """Create a publication and select its journalists."""
+
+    journalists = forms.ModelMultipleChoiceField(
+        queryset=User.objects.filter(role=User.Role.JOURNALIST, is_active=True),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Selected journalists can submit stories for this publication.",
+    )
+
+    class Meta:
+        """Collect the public details of the publication."""
+
+        model = Publisher
+        fields = ["name", "description"]
+        widgets = {"description": forms.Textarea(attrs={"rows": 4})}
+
+    def clean_name(self):
+        """Check that the name produces a distinct, usable web address."""
+        name = self.cleaned_data["name"]
+        slug = slugify(name)
+        if not slug or len(slug) > 140:
+            raise forms.ValidationError("Choose a shorter name with letters or numbers.")
+        if Publisher.objects.filter(slug=slug).exists():
+            raise forms.ValidationError("A publication already uses this web address.")
+        self.instance.slug = slug
+        return name
+
+    @transaction.atomic
+    def create_publication(self, editor):
+        """Add the creating editor and selected writers in one transaction."""
+        publication = self.save()
+        publication.members.add(editor, *self.cleaned_data["journalists"])
+        return publication
 
 
 class ArticleSubmissionForm(forms.ModelForm):
